@@ -416,11 +416,39 @@ export type PlatformHotel = {
   }
   setupCompletedSteps?: string[]
   subscription?: {
+    id?: string
     status?: string
     plan?: {
+      id?: string
       name?: string
       code?: string
     } | null
+    plan_snapshot?: {
+      name?: string
+      code?: string
+      amountMinor?: number
+      currency?: string
+      billingInterval?: string
+    } | null
+    plan_price?: {
+      billing_interval?: string
+      amount?: number
+      currency?: string
+    } | null
+    billing_interval?: string
+    trial_end_date?: string
+    expires_at?: string
+    payments?: Array<{
+      id: string
+      provider: string
+      provider_reference: string
+      amount: number
+      currency: string
+      status: string
+      verified_at?: string
+      created_at: string
+      updated_at: string
+    }>
     trialEndsAt?: string
   } | null
   createdAt?: string
@@ -428,6 +456,39 @@ export type PlatformHotel = {
 
 export type PlatformHotelsResponse = {
   data: PlatformHotel[]
+  pagination: {
+    page: number
+    limit: number
+    total: number
+  }
+}
+
+export type PlatformPayment = {
+  id: string
+  hotel: { id: string; name: string; slug: string } | null
+  provider: string
+  providerReference: string
+  amountMinor: number
+  currency: string
+  status: 'pending' | 'successful' | 'failed' | 'cancelled'
+  verifiedAt?: string | null
+  createdAt: string
+}
+
+export type PlatformPaymentsResponse = {
+  data: PlatformPayment[]
+  summary: {
+    totalPayments: number
+    successfulPayments: number
+    pendingPayments: number
+    failedPayments: number
+    cancelledPayments: number
+    revenueByCurrency: Array<{
+      currency: string
+      amountMinor: number
+      paymentCount: number
+    }>
+  }
   pagination: {
     page: number
     limit: number
