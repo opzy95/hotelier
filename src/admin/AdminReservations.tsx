@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDownToLine,
@@ -753,6 +753,8 @@ export function AdminReservations() {
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [backgroundReloadKey, setBackgroundReloadKey] = useState(0)
+  const previousBackgroundReloadKey = useRef(backgroundReloadKey)
   const [cancelling, setCancelling] = useState(false)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -774,11 +776,14 @@ export function AdminReservations() {
   }, [search])
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => setReloadKey((current) => current + 1), 30_000)
+    const intervalId = window.setInterval(() => setBackgroundReloadKey((current) => current + 1), 30_000)
     return () => window.clearInterval(intervalId)
   }, [])
 
   useEffect(() => {
+    const isBackgroundRefresh = backgroundReloadKey !== previousBackgroundReloadKey.current
+    previousBackgroundReloadKey.current = backgroundReloadKey
+
     if (!hotelId) {
       setLoading(false)
       setLoadError('Select a hotel to load its reservations.')
@@ -786,9 +791,8 @@ export function AdminReservations() {
     }
 
     let cancelled = false
-    setLoading(true)
+    if (!isBackgroundRefresh) setLoading(true)
     setLoadError('')
-    setRows([])
     const dateRange: { checkInFrom?: string; checkInTo?: string } = dateFilter === 'Any check-in date' ? {} : checkInDateRange(dateFilter)
     const upcoming = folioFilter === 'Upcoming'
     if (upcoming) {
@@ -818,7 +822,7 @@ export function AdminReservations() {
       .finally(() => { if (!cancelled) setLoading(false) })
 
     return () => { cancelled = true }
-  }, [dateFilter, debouncedSearch, folioFilter, hotelId, page, reloadKey])
+  }, [backgroundReloadKey, dateFilter, debouncedSearch, folioFilter, hotelId, page, reloadKey])
 
   const filteredRows = useMemo(() => {
     return rows.filter((reservation) => {

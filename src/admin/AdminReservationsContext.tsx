@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { fetchRoomInventory } from './adminRoomsApi'
 import type { Room, RoomType } from './adminRoomsData'
@@ -26,6 +26,7 @@ export function AdminReservationsProvider({ children }: { children: ReactNode })
   const [reservationsLoading, setReservationsLoading] = useState(true)
   const [reservationsError, setReservationsError] = useState('')
   const [reservationReloadKey, setReservationReloadKey] = useState(0)
+  const hasLoadedReservations = useRef(false)
   const [rooms, setRooms] = useState<Room[]>([])
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
   const [roomLoading, setRoomLoading] = useState(true)
@@ -36,23 +37,26 @@ export function AdminReservationsProvider({ children }: { children: ReactNode })
   useEffect(() => {
     let cancelled = false
     const hotelId = sessionStorage.getItem('selectedHotelId') ?? ''
-    setReservationsLoading(true)
-    setReservationsError('')
+    if (!hasLoadedReservations.current) setReservationsLoading(true)
 
     if (!hotelId) {
       setReservations([])
       setReservationsLoading(false)
       setReservationsError('Select a hotel to load its reservations.')
+      hasLoadedReservations.current = false
       return () => { cancelled = true }
     }
 
     void fetchAllReservations(hotelId)
       .then((result) => {
-        if (!cancelled) setReservations(result.reservations)
+        if (cancelled) return
+        hasLoadedReservations.current = true
+        setReservations(result.reservations)
+        setReservationsError('')
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setReservations([])
+          if (!hasLoadedReservations.current) setReservations([])
           setReservationsError(error instanceof Error ? error.message : 'Could not load reservations.')
         }
       })
@@ -99,9 +103,11 @@ export function AdminReservationsProvider({ children }: { children: ReactNode })
   }, [])
 
   useEffect(() => {
-    const intervalId = window.setInterval(refreshReservations, 30_000)
+    const intervalId = window.setInterval(() => {
+      setReservationReloadKey((current) => current + 1)
+    }, 30_000)
     return () => window.clearInterval(intervalId)
-  }, [refreshReservations])
+  }, [])
 
   return (
     <AdminReservationsContext.Provider value={{
