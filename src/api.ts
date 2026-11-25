@@ -198,6 +198,8 @@ export type PublicHotel = {
   name: string
   slug: string
   phone: string
+  coverImageUrl: string | null
+  secondaryImageUrl: string | null
   bankDetails?: HotelBankDetails | null
   address: {
     line1: string

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { ArrowRight, ImagePlus, LoaderCircle, Trash2 } from 'lucide-react'
 import { apiRequest, publicApiRequest } from '../api'
 import type { HotelSettings, PlatformProfileResponse, PublicHotel } from '../api'
 
@@ -18,6 +18,9 @@ const EMPTY_SETTINGS: HotelSettings = {
 }
 
 const inputClass = 'mt-1.5 w-full border border-stone-200 bg-white px-3 py-3 text-xs text-ink outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/10'
+const MAX_HOTEL_IMAGE_SIZE = 5 * 1024 * 1024
+type HotelProfileImageSlot = 'cover' | 'secondary'
+type HotelProfileImages = { coverImageUrl: string | null; secondaryImageUrl: string | null }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -25,6 +28,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function stringField(record: Record<string, unknown>, key: string, fallback: string) {
   return typeof record[key] === 'string' ? record[key] : fallback
+}
+
+function parseHotelProfileImages(payload: unknown): HotelProfileImages {
+  const hotel = isRecord(payload) && isRecord(payload.hotel) ? payload.hotel : payload
+  if (!isRecord(hotel)
+    || (typeof hotel.coverImageUrl !== 'string' && hotel.coverImageUrl !== null)
+    || (typeof hotel.secondaryImageUrl !== 'string' && hotel.secondaryImageUrl !== null)) {
+    throw new Error('The hotel API returned invalid profile image data.')
+  }
+  return {
+    coverImageUrl: hotel.coverImageUrl,
+    secondaryImageUrl: hotel.secondaryImageUrl,
+  }
 }
 
 function parseHotelSettings(payload: unknown): HotelSettings {
@@ -72,6 +88,9 @@ export function HotelSettingsPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState(() => hotelId ? '' : 'Select a hotel before editing its settings.')
   const [notice, setNotice] = useState('')
+  const [profileImages, setProfileImages] = useState<HotelProfileImages>({ coverImageUrl: null, secondaryImageUrl: null })
+  const [imageSavingSlot, setImageSavingSlot] = useState<HotelProfileImageSlot | null>(null)
+  const [imageError, setImageError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -97,6 +116,10 @@ export function HotelSettingsPage() {
             accountName: hotel.bankDetails?.accountName ?? '',
           },
         })
+        setProfileImages({
+          coverImageUrl: hotel.coverImageUrl ?? null,
+          secondaryImageUrl: hotel.secondaryImageUrl ?? null,
+        })
         setHasLoaded(true)
       })
       .catch((requestError: unknown) => {
@@ -111,6 +134,58 @@ export function HotelSettingsPage() {
 
   function updateBankDetails(field: keyof HotelSettings['bankDetails'], value: string) {
     setSettings((current) => ({ ...current, bankDetails: { ...current.bankDetails, [field]: value } }))
+  }
+
+  async function uploadProfileImage(slot: HotelProfileImageSlot, file: File) {
+    if (!hotelId || imageSavingSlot) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setImageError('Choose a JPG, PNG, or WebP image.')
+      return
+    }
+    if (file.size > MAX_HOTEL_IMAGE_SIZE) {
+      setImageError('Choose an image smaller than 5 MB.')
+      return
+    }
+
+    setImageError('')
+    setNotice('')
+    setImageSavingSlot(slot)
+    const formData = new FormData()
+    formData.set('slot', slot)
+    formData.set('image', file)
+    try {
+      const result = await apiRequest<unknown>(`/hotels/${encodeURIComponent(hotelId)}/profile-images`, {
+        method: 'POST',
+        body: formData,
+      })
+      setProfileImages(parseHotelProfileImages(result))
+      setNotice(`${slot === 'cover' ? 'Cover' : 'Secondary'} image uploaded.`)
+    } catch (requestError) {
+      setImageError(requestError instanceof Error ? requestError.message : 'Could not upload the hotel image.')
+    } finally {
+      setImageSavingSlot(null)
+    }
+  }
+
+  async function removeProfileImage(slot: HotelProfileImageSlot) {
+    if (!hotelId || imageSavingSlot) return
+    setImageError('')
+    setNotice('')
+    setImageSavingSlot(slot)
+    try {
+      await apiRequest<unknown>(`/hotels/${encodeURIComponent(hotelId)}/profile-images/${slot}`, {
+        method: 'DELETE',
+      })
+      setProfileImages((current) => ({
+        ...current,
+        [slot === 'cover' ? 'coverImageUrl' : 'secondaryImageUrl']: null,
+      }))
+      setNotice(`${slot === 'cover' ? 'Cover' : 'Secondary'} image removed.`)
+    } catch (requestError) {
+      setImageError(requestError instanceof Error ? requestError.message : 'Could not remove the hotel image.')
+    } finally {
+      setImageSavingSlot(null)
+    }
   }
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
@@ -149,7 +224,7 @@ export function HotelSettingsPage() {
       <header className="mb-6">
         <p className="text-[10px] font-semibold tracking-[0.16em] text-amber-800">HOTEL CONFIGURATION</p>
         <h1 className="mt-1 font-display text-2xl text-ink sm:text-3xl">Settings</h1>
-        <p className="mt-2 max-w-2xl text-xs leading-5 text-muted">Manage the hotel’s operating preferences and the bank account guests should use for transfers.</p>
+        <p className="mt-2 max-w-2xl text-xs leading-5 text-muted">Manage hotel photos, operating preferences, and the bank account guests should use for transfers.</p>
       </header>
 
       {isLoading ? (
@@ -158,6 +233,45 @@ export function HotelSettingsPage() {
         </div>
       ) : hasLoaded ? (
         <form onSubmit={(event) => { void saveSettings(event) }} className="space-y-6 border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+          <section>
+            <h2 className="font-display text-xl text-ink">Hotel photos</h2>
+            <p className="mt-1 text-xs leading-5 text-muted">Upload a cover photo and one additional hotel photo. JPG, PNG, or WebP, up to 5 MB each.</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {([
+                { slot: 'cover', label: 'COVER IMAGE', url: profileImages.coverImageUrl },
+                { slot: 'secondary', label: 'SECONDARY IMAGE', url: profileImages.secondaryImageUrl },
+              ] as const).map(({ slot, label, url }) => (
+                <div key={slot} className="border border-stone-200 p-3">
+                  <p className="text-[10px] font-semibold tracking-wide text-ink">{label}</p>
+                  <div className="mt-2 aspect-[3/2] overflow-hidden bg-stone-100">
+                    {url
+                      ? <img src={url} alt={label === 'COVER IMAGE' ? 'Hotel cover photo' : 'Additional hotel photo'} className="size-full object-cover" />
+                      : <div className="grid size-full place-items-center text-muted"><ImagePlus aria-hidden="true" className="size-7" /><span className="sr-only">No image uploaded</span></div>}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 border border-stone-300 bg-white px-3 py-2 text-[10px] font-semibold text-ink hover:bg-stone-50">
+                      <ImagePlus aria-hidden="true" className="size-3.5" />
+                      {imageSavingSlot === slot ? 'UPLOADING…' : url ? 'REPLACE IMAGE' : 'UPLOAD IMAGE'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        disabled={imageSavingSlot !== null}
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0]
+                          event.currentTarget.value = ''
+                          if (file) void uploadProfileImage(slot, file)
+                        }}
+                      />
+                    </label>
+                    {url && <button type="button" onClick={() => { void removeProfileImage(slot) }} disabled={imageSavingSlot !== null} className="inline-flex items-center gap-1 px-2 py-2 text-[10px] font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"><Trash2 aria-hidden="true" className="size-3.5" /> Remove</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {imageError && <p role="alert" className="mt-3 border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-950">{imageError}</p>}
+          </section>
+
           <section>
             <h2 className="font-display text-xl text-ink">Operating preferences</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">

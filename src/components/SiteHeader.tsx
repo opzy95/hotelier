@@ -18,7 +18,7 @@ export function SiteHeader() {
   const { pathname } = useLocation()
 
   return (
-    <header className="relative z-50 bg-forest-deep text-white">
+    <header className="sticky top-0 z-50 bg-forest-deep text-white">
       <div className="mx-auto flex h-[62px] max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-10">
         <Link to="/" className="flex shrink-0 items-center gap-2.5 text-[13px] font-medium text-white">
           <Sparkles aria-hidden="true" className="h-4 w-4 text-champagne" />

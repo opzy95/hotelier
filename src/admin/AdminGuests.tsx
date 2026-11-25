@@ -43,14 +43,11 @@ type Guest = {
   name: string
   email: string
   phone: string
-  country: string
-  countryCode: string
   tier: string
   memberSince: string
   returning: boolean
 }
-
-type GuestDraft = Pick<Guest, 'country' | 'tier'>
+type GuestDraft = Pick<Guest, 'tier'>
 
 function createGuests(profiles: HotelGuestProfile[], reservations: Reservation[]): Guest[] {
   return profiles.map((profile) => {
@@ -60,8 +57,6 @@ function createGuests(profiles: HotelGuestProfile[], reservations: Reservation[]
       name: profile.name,
       email: profile.email,
       phone: profile.phone,
-      country: profile.country ?? '',
-      countryCode: profile.countryCode ?? countryCodeFor(profile.country ?? ''),
       tier: profile.tier ?? '',
       memberSince: profile.createdAt ?? '',
       returning: false,
@@ -94,23 +89,33 @@ function initials(name: string) {
   return name.split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
 }
 
-function countryFlag(code: string) {
-  const flags: Record<string, string> = { NG: '🇳🇬', GB: '🇬🇧', GH: '🇬🇭', CH: '🇨🇭' }
-  return flags[code] ?? '🌍'
-}
-
 function guestStatusClass(status: string) {
   if (status === 'In-House') return 'border-amber-200 bg-amber-50 text-amber-900'
   if (status === 'Upcoming') return 'border-sky-200 bg-sky-50 text-sky-800'
   return 'border-stone-200 bg-stone-100 text-stone-600'
 }
 
-function roomDisplayName(roomId: string | undefined, inventory: Room[]) {
-  return inventory.find((room) => room.id === roomId)?.name ?? (roomId ? `Room ${roomId}` : 'Room not assigned')
+function roomDisplayName(roomId: string | undefined, inventory: Room[], assignedRoomName?: string) {
+  return inventory.find((room) => room.id === roomId)?.name ?? assignedRoomName ?? (roomId ? `Room ${roomId}` : 'Room not assigned')
+}
+
+function reservationNights(checkIn: string, checkOut: string) {
+  const start = Date.parse(`${checkIn}T00:00:00Z`)
+  const end = Date.parse(`${checkOut}T00:00:00Z`)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0
+  return Math.max(0, Math.round((end - start) / 86_400_000))
+}
+
+function formatStayDate(value: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${value}T12:00:00`))
 }
 
 function exportGuests(guests: Guest[]) {
-  const columns: (keyof Guest)[] = ['id', 'name', 'email', 'phone', 'country', 'tier', 'memberSince']
+  const columns: (keyof Guest)[] = ['name', 'email', 'phone', 'tier', 'memberSince']
   const escapeValue = (value: string | boolean | undefined) => `"${String(value ?? '').replaceAll('"', '""')}"`
   const content = [
     columns.join(','),
@@ -131,13 +136,12 @@ function GuestDialog({ guest, onClose, onSave, saving, error }: {
   saving: boolean
   error: string
 }) {
-  const [country, setCountry] = useState(guest.country)
   const [tier, setTier] = useState(guest.tier)
   const fieldClass = 'mt-1.5 w-full border border-stone-200 bg-white px-3 py-2.5 text-[13px] text-ink outline-none focus:border-amber-800 focus:ring-2 focus:ring-amber-800/10'
 
   function submitGuest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    onSave({ country: country.trim(), tier: tier.trim() })
+    onSave({ tier: tier.trim() })
   }
 
   return (
@@ -147,20 +151,15 @@ function GuestDialog({ guest, onClose, onSave, saving, error }: {
           <div>
             <p className="text-[11px] font-semibold tracking-[0.15em] text-amber-800">GUEST DIRECTORY</p>
             <h2 id="guest-dialog-title" className="mt-1 font-display text-xl text-ink">Update Guest Profile</h2>
-            <p className="mt-1 text-[12px] text-muted">Update the guest’s country of residence and tier.</p>
+            <p className="mt-1 text-[12px] text-muted">Update the guest’s service tier.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close guest form" className="grid size-8 place-items-center text-muted hover:bg-stone-100"><X aria-hidden="true" className="size-4" /></button>
         </header>
         <form onSubmit={submitGuest} className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-[12px] font-semibold tracking-wide text-ink">COUNTRY
-                <input className={fieldClass} value={country} onChange={(event) => setCountry(event.target.value)} placeholder="Country" />
-              </label>
-              <label className="block text-[12px] font-semibold tracking-wide text-ink">GUEST TIER
-                <input className={fieldClass} value={tier} onChange={(event) => setTier(event.target.value)} placeholder="Tier" />
-              </label>
-            </div>
+            <label className="block text-[12px] font-semibold tracking-wide text-ink">GUEST TIER
+              <input className={fieldClass} value={tier} onChange={(event) => setTier(event.target.value)} placeholder="Tier" />
+            </label>
             {error && <p role="alert" className="border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">{error}</p>}
           </div>
           <footer className="flex justify-end gap-2 border-t border-stone-200 bg-white p-4">
@@ -201,11 +200,9 @@ function GuestInspector({ guest, reservations, inventory, onEdit, onClose, onExt
             <span className="grid size-10 shrink-0 place-items-center bg-forest font-display text-base text-champagne">{initials(guest.name)}</span>
             <div className="min-w-0 flex-1">
               <h3 className="font-display text-base leading-tight text-ink">{guest.name}</h3>
-              <p className="mt-1 truncate text-[9px] text-muted">{guest.id ?? 'Database guest ID unavailable'}</p>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-1">
-            <span className="border border-stone-200 bg-stone-50 px-1.5 py-1 text-[9px] text-stone-700">{guest.id ?? 'Guest ID unavailable'}</span>
             {activeReservation && <span className="bg-amber-100 px-1.5 py-1 text-[9px] font-semibold text-amber-950">In-House · {activeReservation.room} · {roomDisplayName(activeReservation.assignedRoomId, inventory)}</span>}
             {!activeReservation && nextReservation && <span className="bg-sky-50 px-1.5 py-1 text-[9px] font-semibold text-sky-900">Upcoming Stay</span>}
             {guest.tier && <span className="inline-flex items-center gap-1 bg-amber-50 px-1.5 py-1 text-[9px] text-amber-950"><Crown aria-hidden="true" className="size-2.5" />{guest.tier} Service</span>}
@@ -215,8 +212,7 @@ function GuestInspector({ guest, reservations, inventory, onEdit, onClose, onExt
         <section className="grid grid-cols-2 gap-x-3 gap-y-2 border border-stone-100 bg-stone-50/70 p-2.5 text-[9px]">
           <div className="min-w-0"><span className="text-muted">EMAIL ADDRESS</span><strong className="mt-0.5 block truncate font-medium text-ink">{guest.email}</strong></div>
           <div><span className="text-muted">PHONE NUMBER</span><strong className="mt-0.5 block font-medium text-ink">{guest.phone}</strong></div>
-          <div><span className="text-muted">ORIGIN / RESIDENCE</span><strong className="mt-0.5 block font-medium text-ink">{guest.country || 'Not provided'}</strong></div>
-          <div>          <span className="text-muted">REGISTERED MEMBER SINCE</span><strong className="mt-0.5 block font-medium text-ink">{guest.memberSince ? `${formatReservationDate(guest.memberSince)} ${guest.memberSince.slice(0, 4)}` : 'Not provided'}</strong></div>
+          <div><span className="text-muted">REGISTERED MEMBER SINCE</span><strong className="mt-0.5 block font-medium text-ink">{guest.memberSince ? `${formatReservationDate(guest.memberSince)} ${guest.memberSince.slice(0, 4)}` : 'Not provided'}</strong></div>
         </section>
 
         <section>
@@ -264,10 +260,25 @@ function GuestInspector({ guest, reservations, inventory, onEdit, onClose, onExt
                     <strong className="text-[10px] font-semibold text-ink">{reservation.reference}</strong>
                     <span className={`shrink-0 px-1.5 py-0.5 text-[9px] ${reservation.folio === 'Checked In' ? 'bg-amber-50 text-amber-900' : reservation.folio === 'Cancelled' ? 'bg-rose-50 text-rose-800' : 'bg-stone-100 text-stone-600'}`}>{reservation.folio}</span>
                   </div>
-                  <p className="mt-1 text-[10px] text-ink">{reservation.room} · {roomDisplayName(reservation.assignedRoomId, inventory)} · {formatReservationDate(reservation.checkIn)} – {formatReservationDate(reservation.checkOut)}</p>
-                  {canManage && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[9px]">
-                    <span>Paid {reservationCurrency.format(reservationPaidAmount(reservation))}</span>
-                    <span className="border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-950">Remaining balance: {reservationCurrency.format(reservationBalanceDue(reservation))}</span>
+                  <p className="mt-1 text-[10px] font-medium text-ink">{reservation.room}</p>
+                  <p className="mt-0.5 text-[9px] text-muted">Assigned room: {roomDisplayName(reservation.assignedRoomId, inventory, reservation.assignedRoomName)}</p>
+                  <div className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 text-[9px]">
+                    <span className="text-muted">CHECK-IN</span>
+                    <strong className="text-right font-medium text-ink">{formatStayDate(reservation.checkIn)}</strong>
+                    <span className="text-muted">CHECK-OUT</span>
+                    <strong className="text-right font-medium text-ink">{formatStayDate(reservation.checkOut)}</strong>
+                    <span className="text-muted">LENGTH OF STAY</span>
+                    <strong className="text-right font-medium text-ink">
+                      {reservationNights(reservation.checkIn, reservation.checkOut)} {reservationNights(reservation.checkIn, reservation.checkOut) === 1 ? 'night' : 'nights'}
+                    </strong>
+                    <span className="text-muted">GUESTS</span>
+                    <strong className="text-right font-medium text-ink">
+                      {reservation.adults + reservation.children} total · {reservation.adults} {reservation.adults === 1 ? 'adult' : 'adults'}, {reservation.children} {reservation.children === 1 ? 'child' : 'children'}
+                    </strong>
+                  </div>
+                  {canManage && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2 text-[9px]">
+                    <span>Total {reservationCurrency.format(reservation.amount)} · Paid {reservationCurrency.format(reservationPaidAmount(reservation))}</span>
+                    <span className="border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-950">Balance: {reservationCurrency.format(reservationBalanceDue(reservation))}</span>
                   </div>}
                 </article>
               ))}
@@ -305,7 +316,6 @@ export function AdminGuests() {
   const [selectedId, setSelectedId] = useState('')
   const [query, setQuery] = useState('')
   const [tierFilter, setTierFilter] = useState('All Guest Types')
-  const [countryFilter, setCountryFilter] = useState('All Countries')
   const [dateFilter, setDateFilter] = useState('All Dates')
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [page, setPage] = useState(1)
@@ -333,7 +343,6 @@ export function AdminGuests() {
 
   const guestLoadError = !hotelId ? 'Select a hotel to load its guests.' : guestsError
   const registeredGuests = useMemo(() => createGuests(profiles, reservations), [profiles, reservations])
-  const countryOptions = Array.from(new Set(registeredGuests.map((guest) => guest.country).filter(Boolean))).sort()
   const tierOptions = Array.from(new Set(registeredGuests.map((guest) => guest.tier).filter(Boolean))).sort()
   const selectedGuest = registeredGuests.find((guest) => guest.key === selectedId)
   const selectedInHouseReservation = selectedGuest
@@ -346,13 +355,12 @@ export function AdminGuests() {
   const filteredGuests = useMemo(() => registeredGuests.filter((guest) => {
     const relatedReservations = reservationsForGuest(guest, reservations)
     const status = guestStatus(relatedReservations)
-    const searchValue = `${guest.id ?? ''} ${guest.name} ${guest.email} ${guest.phone}`.toLowerCase()
+    const searchValue = `${guest.name} ${guest.email} ${guest.phone}`.toLowerCase()
     return (!query.trim() || searchValue.includes(query.trim().toLowerCase()))
       && (tierFilter === 'All Guest Types' || guest.tier === tierFilter)
-      && (countryFilter === 'All Countries' || guest.country === countryFilter)
       && (dateFilter === 'All Dates' || guest.memberSince.slice(0, 7) === currentMonth)
       && (statusFilter === 'All Statuses' || status === statusFilter)
-  }), [countryFilter, currentMonth, dateFilter, registeredGuests, query, reservations, statusFilter, tierFilter])
+  }), [currentMonth, dateFilter, registeredGuests, query, reservations, statusFilter, tierFilter])
 
   const totalPages = Math.max(1, Math.ceil(filteredGuests.length / pageSize))
   const currentPage = Math.min(page, totalPages)
@@ -365,8 +373,7 @@ export function AdminGuests() {
 
   async function saveGuest(draft: GuestDraft) {
     if (!selectedGuest || !hotelId) return
-    const changes: { country?: string; membershipTier?: string } = {}
-    if (draft.country !== selectedGuest.country) changes.country = draft.country
+    const changes: { membershipTier?: string } = {}
     if (draft.tier !== selectedGuest.tier) changes.membershipTier = draft.tier
     if (!Object.keys(changes).length) {
       setDialog(null)
@@ -377,9 +384,8 @@ export function AdminGuests() {
     setGuestSaveError('')
     try {
       await updateHotelGuestProfile(hotelId, selectedGuest.id, changes)
-      const countryCode = countryCodeFor(draft.country)
       setProfiles((current) => current.map((profile) => profile.id === selectedGuest.id
-        ? { ...profile, country: draft.country, tier: draft.tier, countryCode: countryCode || profile.countryCode }
+        ? { ...profile, tier: draft.tier }
         : profile))
       setDialog(null)
     } catch (error: unknown) {
@@ -413,7 +419,6 @@ export function AdminGuests() {
   function clearFilters() {
     setQuery('')
     setTierFilter('All Guest Types')
-    setCountryFilter('All Countries')
     setDateFilter('All Dates')
     setStatusFilter('All Statuses')
     setPage(1)
@@ -455,14 +460,13 @@ export function AdminGuests() {
       </div>
 
       <section className="mb-4 border border-stone-200 bg-white p-3 shadow-sm">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(190px,1.3fr)_repeat(4,minmax(120px,.8fr))_auto]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(190px,1.3fr)_repeat(3,minmax(120px,.8fr))_auto]">
           <label className="flex h-9 min-w-0 items-center gap-2 border border-stone-200 bg-stone-50 px-2">
             <Search aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
             <span className="sr-only">Search guests</span>
-            <input value={query} onChange={(event) => updateFilter(setQuery, event.target.value)} placeholder="Search guest, email, phone or ID..." className="min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted/70" />
+            <input value={query} onChange={(event) => updateFilter(setQuery, event.target.value)} placeholder="Search guest, email or phone..." className="min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-muted/70" />
           </label>
           <SelectFilter label="Guest type" value={tierFilter} options={['All Guest Types', ...tierOptions]} onChange={(value) => updateFilter(setTierFilter, value)} className={selectClass} />
-          <SelectFilter label="Country" value={countryFilter} options={['All Countries', ...countryOptions]} onChange={(value) => updateFilter(setCountryFilter, value)} className={selectClass} />
           <SelectFilter label="Registration date" value={dateFilter} options={['All Dates', 'This Month']} onChange={(value) => updateFilter(setDateFilter, value)} className={selectClass} />
           <SelectFilter label="Guest status" value={statusFilter} options={['All Statuses', 'In-House', 'Upcoming', 'Past Guest']} onChange={(value) => updateFilter(setStatusFilter, value)} className={selectClass} />
           <button type="button" onClick={clearFilters} className="inline-flex h-9 items-center justify-center gap-1 border border-stone-200 px-2 text-[10px] text-muted hover:bg-stone-50 hover:text-ink"><X aria-hidden="true" className="size-3" /> Clear Filters</button>
@@ -476,18 +480,16 @@ export function AdminGuests() {
       <div className={`grid items-start gap-4 ${selectedGuest ? 'xl:grid-cols-[minmax(0,1.45fr)_minmax(285px,.9fr)]' : 'grid-cols-1'}`}>
         <section className="min-w-0 overflow-hidden border border-stone-200 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] table-fixed border-collapse text-left">
+            <table className="w-full min-w-[520px] table-fixed border-collapse text-left">
               <thead className="bg-stone-100 text-[11px] font-semibold tracking-wide text-stone-600">
                 <tr>
-                  <th className="w-[18%] px-3 py-2.5">GUEST ID</th>
-                  <th className="w-[28%] px-3 py-2.5">GUEST NAME</th>
-                  <th className="w-[37%] px-3 py-2.5">CONTACT</th>
-                  <th className="w-[17%] px-3 py-2.5">COUNTRY</th>
+                  <th className="w-[45%] px-3 py-2.5">GUEST NAME</th>
+                  <th className="w-[55%] px-3 py-2.5">CONTACT</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {guestsLoading && <tr><td colSpan={4} className="px-4 py-12 text-center text-[11px] text-muted">Loading guests from the database…</td></tr>}
-                {!guestsLoading && guestLoadError && <tr><td colSpan={4} className="px-4 py-12 text-center text-[11px] text-rose-800">Guest data could not be loaded.</td></tr>}
+                {guestsLoading && <tr><td colSpan={2} className="px-4 py-12 text-center text-[11px] text-muted">Loading guests from the database…</td></tr>}
+                {!guestsLoading && guestLoadError && <tr><td colSpan={2} className="px-4 py-12 text-center text-[11px] text-rose-800">Guest data could not be loaded.</td></tr>}
                 {!guestsLoading && !guestLoadError && visibleGuests.map((guest) => {
                   const relatedReservations = reservationsForGuest(guest, reservations)
                   const status = guestStatus(relatedReservations)
@@ -496,17 +498,14 @@ export function AdminGuests() {
                     ?? relatedReservations.find((reservation) => ['Confirmed', 'Pending Payment'].includes(reservation.folio))
                   return (
                     <tr key={guest.key} onClick={() => setSelectedId(guest.key)} className={`cursor-pointer transition-colors hover:bg-amber-50/40 ${active ? 'bg-amber-50/50' : 'bg-white'}`}>
-                      <td className={`border-l-2 px-3 py-2.5 align-top text-[11px] text-stone-600 ${active ? 'border-amber-800' : 'border-transparent'}`}>
-                        <span className="font-mono">{guest.id ?? '—'}</span>
-                        <span className={`mt-1 block w-fit border px-1.5 py-0.5 ${guestStatusClass(status)}`}>{status}</span>
-                      </td>
-                      <td className="px-3 py-2.5 align-top">
+                      <td className={`border-l-2 px-3 py-2.5 align-top ${active ? 'border-amber-800' : 'border-transparent'}`}>
                         <span className="flex items-center gap-2">
                           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-[10px] font-semibold text-forest">{initials(guest.name)}</span>
                           <span className="min-w-0">
                             <strong className="block text-[12px] font-medium leading-tight text-ink">{guest.name}</strong>
                             {guest.tier && <small className="mt-0.5 block truncate text-[10px] text-muted">{guest.tier}</small>}
-                            {currentStay && <small className="mt-0.5 block truncate text-[10px] text-muted">{roomDisplayName(currentStay.assignedRoomId, rooms)}</small>}
+                            {currentStay && <small className="mt-0.5 block truncate text-[10px] text-muted">{roomDisplayName(currentStay.assignedRoomId, rooms, currentStay.assignedRoomName)}</small>}
+                            <span className={`mt-1 block w-fit border px-1.5 py-0.5 text-[9px] ${guestStatusClass(status)}`}>{status}</span>
                           </span>
                         </span>
                       </td>
@@ -514,12 +513,11 @@ export function AdminGuests() {
                         <span className="flex min-w-0 items-center gap-1"><Mail aria-hidden="true" className="size-2.5 shrink-0 text-amber-800" /><span className="truncate">{guest.email}</span></span>
                         <span className="mt-1 flex items-center gap-1"><Phone aria-hidden="true" className="size-2.5 shrink-0 text-muted" />{guest.phone}</span>
                       </td>
-                      <td className="px-3 py-2.5 align-top text-[11px] text-ink">{guest.country ? <><span className="mr-1">{countryFlag(guest.countryCode)}</span>{guest.country}</> : '—'}</td>
                     </tr>
                   )
                 })}
                 {!guestsLoading && !guestLoadError && visibleGuests.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-12 text-center">
+                  <tr><td colSpan={2} className="px-4 py-12 text-center">
                     <UsersRound aria-hidden="true" className="mx-auto size-6 text-muted" />
                     <p className="mt-2 font-display text-lg text-ink">No guests found</p>
                     <p className="mt-1 text-[11px] text-muted">Try adjusting your filters.</p>
@@ -582,9 +580,4 @@ function SelectFilter({ label, value, options, onChange, className }: {
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2 top-3 size-3 text-muted" />
     </label>
   )
-}
-
-function countryCodeFor(country: string) {
-  const codes: Record<string, string> = { Nigeria: 'NG', 'United Kingdom': 'GB', Ghana: 'GH', Switzerland: 'CH' }
-  return codes[country] ?? ''
 }
