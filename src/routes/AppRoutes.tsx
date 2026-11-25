@@ -34,6 +34,46 @@ import { HotelAdminLoginPage, HotelAdminRegistrationPage, HotelForgotPasswordPag
 import { PublicHotelDetailsRoute, PublicHotelsPage } from '../components/PublicHotelsPage'
 import { PricingPage } from '../components/PricingPage'
 import { publicHotelsPath } from './publicBooking'
+import SEO from '../components/SEO'
+import type { SEOProps } from '../components/SEO'
+
+type PublicPageSEO = Pick<SEOProps, 'title' | 'description' | 'noindex'>
+
+const publicPageSEO: Record<string, PublicPageSEO> = {
+  '/': {
+    title: 'Opzy Luxury Hotel | Luxury Stays in Victoria Island, Lagos',
+    description: 'Discover refined rooms, an infinity lagoon pool, and attentive hospitality at Opzy Luxury Hotel in Victoria Island, Lagos.',
+  },
+  '/about': {
+    title: 'About Opzy Luxury Hotel | Victoria Island, Lagos',
+    description: 'Learn about Opzy Luxury Hotel, where thoughtful service, elegant accommodation, and Lagos waterfront views shape every stay.',
+  },
+  '/pricing': {
+    title: 'Hotel Management Software Pricing | Opzy Hospitality',
+    description: 'Compare Opzy Hospitality plans for managing hotel rooms, reservations, payments, guests, and staff.',
+  },
+  '/rooms': {
+    title: 'Luxury Rooms and Suites | Opzy Luxury Hotel',
+    description: 'Explore the rooms and suites at Opzy Luxury Hotel, designed for a comfortable and memorable stay in Victoria Island, Lagos.',
+  },
+  '/experiences': {
+    title: 'Hotel Experiences | Opzy Luxury Hotel',
+    description: 'Explore dining, wellness, and curated guest experiences at Opzy Luxury Hotel in Victoria Island, Lagos.',
+  },
+  '/bookings': {
+    title: 'Find Your Reservation | Opzy Luxury Hotel',
+    description: 'Look up your Opzy Luxury Hotel reservation using your booking reference and email address.',
+    noindex: true,
+  },
+  '/hotels': {
+    title: 'Find a Hotel and Book Your Stay | Opzy Hospitality',
+    description: 'Browse hotels available for direct booking and view live room availability and pricing.',
+  },
+  '/contact': {
+    title: 'Contact Opzy Luxury Hotel | Victoria Island, Lagos',
+    description: 'Contact the Opzy Luxury Hotel team for reservations, stay planning, and guest assistance.',
+  },
+}
 
 function DashboardLandingRedirect() {
   const { managerRole, permissions } = useHotelSession()
@@ -86,8 +126,27 @@ function HomePage() {
 }
 
 function PublicLayout() {
+  const { pathname } = useLocation()
+  const pageSEO = /^\/[^/]+\/book\/?$/.test(pathname)
+    ? {
+        title: 'Book Your Stay | Opzy Hospitality',
+        description: 'Check hotel availability and complete your reservation directly with Opzy Hospitality.',
+        noindex: true,
+      }
+    : pathname.startsWith('/hotels/')
+      ? {
+          title: 'Hotel Details and Reservations | Opzy Hospitality',
+          description: 'View hotel details, check live room availability, and plan your stay with Opzy Hospitality.',
+        }
+      : publicPageSEO[pathname] ?? {
+          title: 'Page Not Found | Opzy Hospitality',
+          description: 'The page you requested could not be found.',
+          noindex: true,
+        }
+
   return (
     <>
+      <SEO {...pageSEO} path={pathname} />
       <SiteHeader />
       <main>
         <Outlet />
@@ -120,8 +179,27 @@ function ExpiredSessionRedirect() {
 }
 
 export function AppRoutes() {
+  const { pathname } = useLocation()
+  const isPrivateRoute = pathname === '/dashboard'
+    || pathname.startsWith('/dashboard/')
+    || pathname.startsWith('/hotel/')
+    || pathname === '/accept-invitation'
+    || pathname === '/reset-password'
+    || pathname === '/verify-email'
+    || pathname.startsWith('/platform/')
+    || pathname === '/super-admin'
+    || pathname.startsWith('/super-admin/')
+
   return (
     <>
+    {isPrivateRoute && (
+      <SEO
+        title="Account Access | Opzy Hospitality"
+        description="Sign in or manage your Opzy Hospitality account."
+        path={pathname}
+        noindex
+      />
+    )}
     <ExpiredSessionRedirect />
     <Routes>
       <Route element={<PublicLayout />}>

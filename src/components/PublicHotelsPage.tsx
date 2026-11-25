@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, publicApiRequest } from '../api'
 import type { PublicHotel, PublicHotelsResponse } from '../api'
 import { publicBookingPath, publicHotelDetailsPath, publicHotelsPath } from '../routes/publicBooking'
+import SEO from './SEO'
 
 function getPublicHotelError(error: unknown) {
   if (error instanceof ApiError && error.status === 404 && error.code === 'hotel_not_found') {
@@ -111,13 +112,21 @@ function PublicHotelDetailsPage({ hotelSlug }: { hotelSlug: string }) {
 
   if (error) {
     return (
-      <section className="grid min-h-[55vh] place-items-center bg-paper px-5">
-        <div role="alert" className="max-w-xl border border-stone-200 bg-white p-6 text-center">
-          <h1 className="font-display text-2xl text-ink">Hotel unavailable</h1>
-          <p className="mt-2 text-sm text-muted">{error}</p>
-          <Link to={publicHotelsPath(searchParams)} className="mt-5 inline-flex min-h-10 items-center gap-2 bg-forest px-4 text-xs font-medium text-white hover:bg-forest-deep"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Choose another hotel</Link>
-        </div>
-      </section>
+      <>
+        <SEO
+          title="Hotel Unavailable | Opzy Hospitality"
+          description="This hotel is not available for public booking."
+          path={`/hotels/${encodeURIComponent(hotelSlug)}`}
+          noindex
+        />
+        <section className="grid min-h-[55vh] place-items-center bg-paper px-5">
+          <div role="alert" className="max-w-xl border border-stone-200 bg-white p-6 text-center">
+            <h1 className="font-display text-2xl text-ink">Hotel unavailable</h1>
+            <p className="mt-2 text-sm text-muted">{error}</p>
+            <Link to={publicHotelsPath(searchParams)} className="mt-5 inline-flex min-h-10 items-center gap-2 bg-forest px-4 text-xs font-medium text-white hover:bg-forest-deep"><ArrowLeft aria-hidden="true" className="h-4 w-4" />Choose another hotel</Link>
+          </div>
+        </section>
+      </>
     )
   }
 
@@ -126,27 +135,34 @@ function PublicHotelDetailsPage({ hotelSlug }: { hotelSlug: string }) {
   }
 
   return (
-    <section className="min-h-[60vh] bg-paper px-5 py-10 sm:px-8 lg:px-10">
-      <div className="mx-auto max-w-[1000px]">
-        <Link to={publicHotelsPath(searchParams)} className="inline-flex min-h-9 items-center gap-2 text-xs text-muted hover:text-ink"><ArrowLeft aria-hidden="true" className="h-4 w-4" />All hotels</Link>
-        <article className="mt-5 border border-[#e9e6df] bg-white">
-          <div className="bg-forest px-6 py-10 text-white sm:px-9 sm:py-14">
-            <p className="text-[9px] font-medium tracking-[0.14em] text-champagne">{hotel.type.toUpperCase()}</p>
-            <h1 className="mt-3 font-display text-3xl sm:text-4xl">{hotel.name}</h1>
-            <div className="mt-4"><HotelAddress hotel={hotel} /></div>
-          </div>
-          <div className="grid gap-6 p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:px-9">
-            <div>
-              <h2 className="font-display text-xl text-ink">Plan your stay</h2>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Check live room availability and pricing for your dates. Your selected hotel will be used throughout the booking process.</p>
-              <p className="mt-3 text-xs text-muted">Check-in {hotel.settings.checkInTime} · Check-out {hotel.settings.checkOutTime}</p>
+    <>
+      <SEO
+        title={`${hotel.name} | Hotel Details and Booking`}
+        description={`Explore ${hotel.name}${hotel.address.city ? ` in ${hotel.address.city}` : ''}: view hotel details and check live room availability and pricing.`}
+        path={`/hotels/${encodeURIComponent(hotel.slug)}`}
+      />
+      <section className="min-h-[60vh] bg-paper px-5 py-10 sm:px-8 lg:px-10">
+        <div className="mx-auto max-w-[1000px]">
+          <Link to={publicHotelsPath(searchParams)} className="inline-flex min-h-9 items-center gap-2 text-xs text-muted hover:text-ink"><ArrowLeft aria-hidden="true" className="h-4 w-4" />All hotels</Link>
+          <article className="mt-5 border border-[#e9e6df] bg-white">
+            <div className="bg-forest px-6 py-10 text-white sm:px-9 sm:py-14">
+              <p className="text-[9px] font-medium tracking-[0.14em] text-champagne">{hotel.type.toUpperCase()}</p>
+              <h1 className="mt-3 font-display text-3xl sm:text-4xl">{hotel.name}</h1>
+              <div className="mt-4"><HotelAddress hotel={hotel} /></div>
             </div>
-            <Link to={publicBookingPath(hotel.slug, searchParams)} className="inline-flex min-h-11 items-center justify-center gap-2 bg-forest px-6 text-xs font-semibold tracking-wide text-white transition-colors hover:bg-forest-deep">
-              BOOK A ROOM <ArrowRight aria-hidden="true" className="h-4 w-4" />
-            </Link>
-          </div>
-        </article>
-      </div>
-    </section>
+            <div className="grid gap-6 p-6 sm:grid-cols-[1fr_auto] sm:items-center sm:px-9">
+              <div>
+                <h2 className="font-display text-xl text-ink">Plan your stay</h2>
+                <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Check live room availability and pricing for your dates. Your selected hotel will be used throughout the booking process.</p>
+                <p className="mt-3 text-xs text-muted">Check-in {hotel.settings.checkInTime} · Check-out {hotel.settings.checkOutTime}</p>
+              </div>
+              <Link to={publicBookingPath(hotel.slug, searchParams)} className="inline-flex min-h-11 items-center justify-center gap-2 bg-forest px-6 text-xs font-semibold tracking-wide text-white transition-colors hover:bg-forest-deep">
+                BOOK A ROOM <ArrowRight aria-hidden="true" className="h-4 w-4" />
+              </Link>
+            </div>
+          </article>
+        </div>
+      </section>
+    </>
   )
 }

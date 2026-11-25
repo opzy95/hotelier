@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://hospitality-inky.vercel.app/</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/about</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/pricing</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/rooms</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/experiences</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/hotels</loc>
+  </url>
+  <url>
+    <loc>https://hospitality-inky.vercel.app/contact</loc>
+  </url>
+</urlset>
