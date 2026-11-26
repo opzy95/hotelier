@@ -239,7 +239,9 @@ export type HotelSettingsResponse = {
 }
 
 export type PublicHotelsResponse = {
-  hotels: Array<Pick<PublicHotel, 'name' | 'slug'>>
+  hotels: Array<Pick<PublicHotel, 'name' | 'slug'> & {
+    address?: Partial<Pick<PublicHotel['address'], 'city' | 'region' | 'country'>>
+  }>
 }
 
 export type PublicRoomPricing = {

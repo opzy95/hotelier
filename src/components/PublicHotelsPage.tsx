@@ -14,6 +14,15 @@ function getPublicHotelError(error: unknown) {
   return 'The hotel information could not be loaded. Please try again.'
 }
 
+function getHotelLocation(hotel: PublicHotelsResponse['hotels'][number]) {
+  const parts = [hotel.address?.city, hotel.address?.region, hotel.address?.country]
+    .filter((part): part is string => Boolean(part?.trim()))
+
+  return parts.filter((part, index) => (
+    parts.findIndex((candidate) => candidate.trim().toLowerCase() === part.trim().toLowerCase()) === index
+  )).join(', ')
+}
+
 function HotelAddress({ hotel }: { hotel: PublicHotel }) {
   const addressParts = [
     hotel.address.line1,
@@ -72,7 +81,7 @@ export function PublicHotelsPage() {
         <header className="mb-8 text-center">
           <p className="text-[9px] font-medium tracking-[0.14em] text-[#94713a]">PUBLIC HOTEL DIRECTORY</p>
           <h1 className="mt-2 font-display text-3xl text-ink sm:text-4xl">Choose your hotel</h1>
-          <p className="mt-2 text-sm text-muted">Select a hotel to view its details and start a reservation.</p>
+          <p className="mt-2 text-sm text-muted">Compare hotel locations, then select one to view details and start a reservation.</p>
         </header>
 
         {error ? (
@@ -83,23 +92,27 @@ export function PublicHotelsPage() {
           <p role="status" className="border border-[#e9e6df] bg-white p-6 text-center text-sm text-muted">There are no active hotels available for public booking right now.</p>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">
-            {hotels.map((hotel) => (
-              <li key={hotel.slug}>
-                <Link
-                  to={publicHotelDetailsPath(hotel.slug, searchParams)}
-                  className="group flex min-h-32 items-center justify-between gap-4 border border-[#e9e6df] bg-white p-5 transition-colors hover:border-[#94713a]"
-                >
-                  <span className="flex min-w-0 items-center gap-4">
-                    <span className="grid h-12 w-12 shrink-0 place-items-center bg-[#f3f1eb] text-[#94713a]"><Building2 aria-hidden="true" className="h-5 w-5" /></span>
-                    <span className="min-w-0">
-                      <strong className="block truncate font-display text-xl text-ink">{hotel.name}</strong>
-                      <span className="mt-1 block text-xs text-muted">View hotel details</span>
+            {hotels.map((hotel) => {
+              const location = getHotelLocation(hotel)
+              return (
+                <li key={hotel.slug}>
+                  <Link
+                    to={publicHotelDetailsPath(hotel.slug, searchParams)}
+                    className="group flex min-h-32 items-center justify-between gap-4 border border-[#e9e6df] bg-white p-5 transition-colors hover:border-[#94713a]"
+                  >
+                    <span className="flex min-w-0 items-center gap-4">
+                      <span className="grid h-12 w-12 shrink-0 place-items-center bg-[#f3f1eb] text-[#94713a]"><Building2 aria-hidden="true" className="h-5 w-5" /></span>
+                      <span className="min-w-0">
+                        <strong className="block truncate font-display text-xl text-ink">{hotel.name}</strong>
+                        {location && <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted"><MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#94713a]" /><span className="truncate">{location}</span></span>}
+                        <span className="mt-1 block text-xs text-muted">View hotel details</span>
+                      </span>
                     </span>
-                  </span>
-                  <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 text-[#94713a] transition-transform group-hover:translate-x-1" />
-                </Link>
-              </li>
-            ))}
+                    <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 text-[#94713a] transition-transform group-hover:translate-x-1" />
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>
