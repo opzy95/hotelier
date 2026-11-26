@@ -200,8 +200,8 @@ export function SiteFooter() {
           <h2 className="mb-3 text-[9px] font-medium text-white">CONCIERGE &amp; ACCESS</h2>
           <ul className="space-y-3 text-[10px] leading-[1.7] text-white/45">
             <li className="flex gap-2"><MapPin aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-champagne" /><span>Plot 140 Walter Carrington Drive,<br />Victoria Island, Lagos, Nigeria.</span></li>
-            <li className="flex items-center gap-2"><Mail aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-champagne" /><a href="mailto:concierge@opzyluxury.com" className="hover:text-champagne">concierge@opzyluxury.com</a></li>
-            <li className="flex items-center gap-2"><Phone aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-champagne" /><a href="tel:+23418006799" className="hover:text-champagne">+234 1 800 OPZY</a></li>
+            <li className="flex items-center gap-2"><Mail aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-champagne" /><a href="mailto:opzyenterprise95@gmail.com.com" className="hover:text-champagne">mail us</a></li>
+            <li className="flex items-center gap-2"><Phone aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-champagne" /><a href="tel:+2349135395707" className="hover:text-champagne">call us</a></li>
           </ul>
         </div>
       </div>
